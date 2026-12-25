@@ -1,0 +1,5 @@
+paths:
+  .github/workflows/**/*.yml:
+    ignore:
+      # documented by GitHub, not yet known to this version of the linter
+      - 'property "workflow_(sha|repository)" is not defined in object type'

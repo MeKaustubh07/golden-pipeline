@@ -1,0 +1,35 @@
+# The pipeline is held to its own rules, and its rules are shown to catch what they claim.
+name: self-test
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions: {}
+
+jobs:
+  rules:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: scripts/install_tools.sh conftest terraform actionlint
+      - run: .tools/actionlint
+      - run: .tools/conftest fmt --check policy
+      - run: .tools/conftest verify --policy policy
+      - name: Every rule catches the example that breaks it, on a real plan
+        run: scripts/test_examples.sh
+
+  verify:
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    uses: ./.github/workflows/verify.yml
+    with:
+      test-command: python3 -m unittest discover -s tests
+      terraform-dir: examples/compliant

@@ -1,0 +1,6 @@
+.tools/
+.terraform/
+*.tfstate*
+*.tfplan
+evidence/
+__pycache__/

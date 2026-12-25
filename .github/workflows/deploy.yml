@@ -1,0 +1,64 @@
+# Checks, then a second person's approval, then the deployment. The checks are part of
+# this file so that a caller cannot deploy without them.
+name: deploy
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: GitHub environment to deploy to. Give it required reviewers.
+        type: string
+        required: true
+      deploy-command:
+        description: Deploys. Gets cloud access through the run's own identity (OIDC), not stored keys.
+        type: string
+        required: true
+      setup-command: { type: string, default: "" }
+      test-command: { type: string, required: true }
+      postgres-image: { type: string, default: "" }
+      terraform-dir: { type: string, default: "" }
+
+permissions: {}
+
+jobs:
+  verify:
+    uses: ./.github/workflows/verify.yml
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    with:
+      setup-command: ${{ inputs.setup-command }}
+      test-command: ${{ inputs.test-command }}
+      postgres-image: ${{ inputs.postgres-image }}
+      terraform-dir: ${{ inputs.terraform-dir }}
+
+  deploy:
+    needs: verify
+    environment: ${{ inputs.environment }} # waits here for the required reviewers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    concurrency: deploy-${{ inputs.environment }}
+    permissions:
+      contents: read
+      actions: read # to read who approved
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+          path: pipeline
+      - name: Someone other than the author must have approved
+        run: python3 pipeline/scripts/approval.py
+        env:
+          DEPLOY_ENVIRONMENT: ${{ inputs.environment }}
+          GITHUB_TOKEN: ${{ github.token }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: caller
+      - run: bash -euo pipefail -c "$COMMAND"
+        working-directory: caller
+        env:
+          COMMAND: ${{ inputs.deploy-command }}
